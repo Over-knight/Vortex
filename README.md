@@ -17,6 +17,75 @@ You can checkout the Roadmap: https://docs.google.com/spreadsheets/d/1LBvNUcSjME
 
 ---
 
+## How It Works (in Plain English)
+
+New to Kubernetes or cloud platforms? Start here.
+
+Think of Vortex as **your own mini-AWS**. On AWS you click a button or send a request saying *"I want a Postgres database"*, and a few minutes later you have one. You never see the servers behind it. Vortex does the same thing on your own Kubernetes cluster.
+
+### The idea in one sentence
+
+A user says:
+
+> **"I want a Postgres database, medium size."**
+
+Vortex turns that one sentence into everything Kubernetes needs to run the database, and hands back an address, a username and a password.
+
+### What that sentence looks like as a request
+
+```bash
+POST /v1/projects/<project_id>/resources/databases
+{ "name": "prod-db", "engine": "postgres", "size": "db.medium" }
+```
+
+### What Vortex does behind the scenes
+
+| Step | What the user sees | What Vortex does in Kubernetes |
+|---|---|---|
+| 1 | Nothing yet | Creates a private area for the project: namespace `vortex-project-<projectID>` |
+| 2 | Nothing yet | Generates a random password and stores it in a **Secret** |
+| 3 | Nothing yet | Creates a **StatefulSet**, which starts Postgres with its own permanent disk |
+| 4 | Nothing yet | Creates a **LoadBalancer Service**, so the database can be reached from outside the cluster |
+| 5 | `"status": "provisioning"` plus the password | Returns immediately while Kubernetes starts everything |
+| 6 | `"status": "running"`, `"endpoint": "203.0.113.5:5432"` | The database is up and has an external address |
+
+The user then connects with any Postgres client (e.g. `psql -h 203.0.113.5 -U vortex`). They never write YAML, and they never need to know Kubernetes exists.
+
+The same pattern applies to the other resources:
+
+| The user says… | Vortex creates… |
+|---|---|
+| "I want a Postgres database, medium size" | StatefulSet + disk + Secret + LoadBalancer |
+| "I want a Redis cache" | Deployment + Service |
+| "I want to run my container" | Deployment |
+
+### The two services, in plain terms
+
+- **Auth Service (the receptionist):** handles sign-up and login, organizations, projects and API keys. When you log in, it gives you a **token**, a digital pass you attach to later requests to prove who you are.
+- **Infrastructure API (the builder):** receives requests like "I want a Postgres database" and builds them inside Kubernetes.
+
+### Key terms
+
+| Term | Plain meaning |
+|---|---|
+| **API** | The list of requests a server understands, like a restaurant menu |
+| **Docker image / container** | A program packed with everything it needs / a running copy of that package |
+| **Kubernetes (K8s)** | A system that runs containers, restarts them when they crash, and connects them |
+| **Cluster / Node** | The whole Kubernetes system / one machine in it |
+| **Pod** | One running container (or a small group) in Kubernetes |
+| **Deployment** | "Keep N copies of this running." Copies are interchangeable and have no permanent disk (used for caches and compute) |
+| **StatefulSet** | Like a Deployment, but each copy keeps a fixed name and its own permanent disk (used for databases) |
+| **Service** | A stable address for reaching pods |
+| **LoadBalancer** | A Service that gets an address reachable from outside the cluster |
+| **Namespace** | A separate, isolated area inside the cluster (Vortex uses one per project) |
+| **Secret** | Kubernetes' safe storage for passwords |
+| **Kind** | Runs a full Kubernetes cluster inside Docker on your laptop, for development |
+| **JWT / API key** | Digital passes proving who you are: short-lived after login / long-lived for scripts |
+
+> **Two different Postgres databases:** the *platform* Postgres (in the `vortex` namespace) stores Vortex's own data: users, orgs, projects and API keys. The Postgres databases Vortex creates *for users* live in their own `vortex-project-*` namespaces.
+
+---
+
 ## Services
 
 | Service | Port | Purpose |
