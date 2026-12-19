@@ -35,6 +35,7 @@ Vortex turns that one sentence into everything Kubernetes needs to run the datab
 
 ```bash
 POST /v1/projects/<project_id>/resources/databases
+Authorization: Bearer <token>
 { "name": "prod-db", "engine": "postgres", "size": "db.medium" }
 ```
 
@@ -140,7 +141,7 @@ Vortex/
 │   ├── api-deployment.yaml        # Infrastructure API + RBAC
 │   ├── postgres/                  # Platform DB (auth-service state)
 │   ├── redis/                     # Platform cache
-│   ├── auth-service/              # Auth service deployment (planned)
+│   ├── auth-service/              # Auth service deployment
 │   └── api-gateway/               # API gateway (planned)
 │
 └── services/
@@ -181,6 +182,7 @@ POST   /v1/orgs/:org_id/projects              → Create project
 GET    /v1/orgs/:org_id/projects              → List projects
 GET    /v1/orgs/:org_id/projects/:project_id  → Get project
 DELETE /v1/orgs/:org_id/projects/:project_id  → Delete project
+GET    /v1/projects/:project_id               → Get project by ID (used for access checks)
 
 POST   /v1/users/api-keys                     → Create API key (returned once)
 GET    /v1/users/api-keys                     → List API keys
@@ -188,6 +190,8 @@ DELETE /v1/users/api-keys/:key_id             → Revoke API key
 ```
 
 ### Infrastructure API (`POST :8080`)
+
+Every endpoint except `/health` needs the same `Authorization` header as the auth service, and the project must belong to your organization.
 
 ```
 POST   /v1/projects/:project_id/resources/databases             → Provision database
@@ -208,6 +212,110 @@ DELETE /v1/projects/:project_id/resources/compute/:id           → Delete
 
 ---
 
+## Run It Locally
+
+This runs all of Vortex on your own machine inside a Kind cluster. The first run downloads several large images, so it can take a while on a slow connection. Run every command from the project root.
+
+### 1. Install the tools
+
+You need [Docker](https://www.docker.com/products/docker-desktop/), Kind, kubectl, cloud-provider-kind, `jq` and `psql`. On macOS with Homebrew, after installing Docker Desktop:
+
+```bash
+brew install kind kubectl cloud-provider-kind jq libpq
+brew link --force libpq
+```
+
+Go 1.25+ is only needed to work on the code, because the services are built inside Docker.
+
+Start Docker and check that `docker version` shows a **Server** section before continuing.
+
+### 2. Create the cluster
+
+```bash
+kind create cluster --config kind-config.yaml
+kubectl create namespace vortex
+```
+
+### 3. Deploy the platform database and cache
+
+```bash
+kubectl apply -f k8s/secrets.yaml -f k8s/postgres/service.yaml -f k8s/postgres/statefulset.yaml -f k8s/redis/
+kubectl rollout status statefulset/postgres -n vortex
+```
+
+### 4. Build the services and load them into the cluster
+
+```bash
+docker build -t vortex-auth:latest services/auth-service
+docker build -t vortex-api:latest services/infrastructure-api
+kind load docker-image vortex-auth:latest vortex-api:latest --name vortex
+```
+
+### 5. Deploy the services
+
+```bash
+kubectl apply -f k8s/auth-service/ -f k8s/api-deployment.yaml
+kubectl rollout status deployment/auth-service -n vortex
+kubectl rollout status deployment/infrastructure-api -n vortex
+```
+
+### 6. Open the connections
+
+Run each of these in its own terminal and leave it running:
+
+```bash
+kubectl port-forward -n vortex svc/auth-service 8081:8081
+```
+```bash
+kubectl port-forward -n vortex svc/infrastructure-api 8080:8080
+```
+```bash
+sudo cloud-provider-kind   # gives databases an external address
+```
+
+Check that both services answer with `{"status":"ok"}`:
+
+```bash
+curl http://localhost:8081/health
+curl http://localhost:8080/health
+```
+
+Now follow the [Usage Example](#usage-example) to create your first database.
+
+### After changing code
+
+Rebuild and reload the image, then restart the service. For example, for the infrastructure API:
+
+```bash
+docker build -t vortex-api:latest services/infrastructure-api
+kind load docker-image vortex-api:latest --name vortex
+kubectl rollout restart deployment/infrastructure-api -n vortex
+```
+
+Restart its port-forward afterwards, because it stays attached to the old pod.
+
+### Troubleshooting
+
+| Problem | Likely cause |
+|---|---|
+| `failed to connect to the docker API` | Docker isn't running |
+| `endpoint` stays `pending` | `cloud-provider-kind` isn't running, or is still downloading its proxy image |
+| `401` from the infrastructure API | Token missing or expired (tokens last 15 minutes), so log in again |
+| `404 project not found` | The project doesn't exist or belongs to another organization |
+| `503 auth service unavailable` | Check `kubectl logs -n vortex deploy/auth-service` |
+
+### Clean up
+
+This deletes the cluster **and all data in it**:
+
+```bash
+kind delete cluster --name vortex
+```
+
+> The passwords and JWT secret in `k8s/` are for local development only. Replace them before deploying anywhere shared.
+
+---
+
 ## Usage Example
 
 ### 1. Register and get a token
@@ -217,7 +325,7 @@ curl -X POST http://localhost:8081/v1/auth/register \
   -d '{"email":"dev@acme.com","password":"secret123","org_name":"Acme Corp"}'
 
 # Response:
-# { "access_token": "eyJ...", "expires_in": 900, "user": {...} }
+# { "access_token": "eyJ...", "expires_in": 900, "user": { "org_id": "<org_id>", ... } }
 ```
 
 ### 2. Create a project
@@ -233,6 +341,7 @@ curl -X POST http://localhost:8081/v1/orgs/<org_id>/projects \
 ### 3. Provision a database (like RDS)
 ```bash
 curl -X POST http://localhost:8080/v1/projects/<project_id>/resources/databases \
+  -H "Authorization: Bearer eyJ..." \
   -H "Content-Type: application/json" \
   -d '{
     "name": "prod-db",
@@ -256,7 +365,8 @@ curl -X POST http://localhost:8080/v1/projects/<project_id>/resources/databases 
 
 ### 4. Poll until running
 ```bash
-curl http://localhost:8080/v1/projects/<project_id>/resources/databases/db-f8a2c5d1
+curl http://localhost:8080/v1/projects/<project_id>/resources/databases/db-f8a2c5d1 \
+  -H "Authorization: Bearer eyJ..."
 
 # Once the LoadBalancer IP is assigned:
 # { "status": "running", "endpoint": "203.0.113.5:5432", ... }
@@ -293,7 +403,7 @@ curl http://localhost:8080/v1/projects/<project_id>/resources/databases/db-f8a2c
 | Auth service (JWT + API keys) | Done |
 | Org & project management | Done |
 | Platform PostgreSQL schema (auto-migrated) | Done |
-| Auth middleware for infrastructure-api | Planned |
+| Auth middleware for infrastructure-api | Done |
 | Storage buckets (MinIO/S3) | Planned |
 | Networking (VPC/subnet/firewall) | Planned |
 | Serverless functions | Planned |
@@ -320,6 +430,7 @@ go mod tidy && go build -o infrastructure-api
 | `DATABASE_URL` | auth | `postgres://vortex:vortex@localhost:5432/vortex` | Platform DB connection |
 | `JWT_SECRET` | auth | `change-me-in-production` | JWT signing secret |
 | `PORT` | auth | `8081` | HTTP port |
+| `AUTH_SERVICE_URL` | infrastructure | `http://localhost:8081` | Auth service used to check tokens and project access |
 
 ---
 

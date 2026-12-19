@@ -1,7 +1,10 @@
 package handlers
 
 import (
+	"errors"
+
 	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Over-knight/vortex/services/auth-service/internal/models"
@@ -91,6 +94,29 @@ func (h *ProjectHandler) Get(c *gin.Context) {
 	)
 	if err != nil {
 		c.JSON(404, gin.H{"error": "project not found"})
+		return
+	}
+
+	c.JSON(200, p)
+}
+
+// GetByID returns a project if it belongs to the caller's org. Other services
+// use it to check access, so "not found" and "database error" must stay distinct.
+func (h *ProjectHandler) GetByID(c *gin.Context) {
+	var p models.Project
+	// Comparing as text means a malformed ID is simply "not found".
+	err := h.DB.QueryRow(c.Request.Context(), `
+		SELECT id, org_id, name, region, status, created_at
+		FROM projects WHERE id::text = $1 AND org_id = $2
+	`, c.Param("project_id"), c.GetString("org_id")).Scan(
+		&p.ID, &p.OrgID, &p.Name, &p.Region, &p.Status, &p.CreatedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		c.JSON(404, gin.H{"error": "project not found"})
+		return
+	}
+	if err != nil {
+		c.JSON(500, gin.H{"error": "failed to look up project"})
 		return
 	}
 

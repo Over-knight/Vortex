@@ -101,6 +101,7 @@ Provisions and manages cloud resources as Kubernetes workloads. Stateless — ca
 ```
 internal/
 ├── vortexkube/client.go    — K8s client (in-cluster + kubeconfig fallback)
+├── middleware/auth.go      — checks caller and project access via the auth service
 ├── handlers/
 │   ├── database.go         — PostgreSQL/MySQL provisioning
 │   ├── cache.go            — Redis provisioning
@@ -209,6 +210,7 @@ POST   /v1/orgs/:org_id/projects
 GET    /v1/orgs/:org_id/projects
 GET    /v1/orgs/:org_id/projects/:project_id
 DELETE /v1/orgs/:org_id/projects/:project_id
+GET    /v1/projects/:project_id
 
 POST   /v1/users/api-keys
 GET    /v1/users/api-keys
@@ -280,6 +282,21 @@ if orgID != c.GetString("org_id") {
     return
 }
 ```
+
+### Authorization on the Infrastructure API
+
+Every `/v1/projects/:project_id/resources/*` request is checked with the auth service before it reaches Kubernetes:
+
+```
+Client → Infrastructure API → GET auth-service/v1/projects/:project_id
+                              (caller's Authorization header forwarded)
+           200 → request continues
+           401 → 401 invalid or expired credentials
+           404 → 404 project not found (missing, or another org's)
+           anything else / unreachable → 503, request refused
+```
+
+The infrastructure API never holds the JWT secret, and API keys work without it needing database access. The trade-off is that resource requests fail while the auth service is down.
 
 ---
 
@@ -414,8 +431,8 @@ DELETE /databases/{id}
 
 ### Tier 1 — Foundation (in progress)
 - [x] Auth service (JWT, API keys, org/project management)
-- [ ] Infrastructure API validates `project_id` against auth service DB
-- [ ] Auth middleware on infrastructure API endpoints
+- [x] Infrastructure API validates `project_id` via the auth service
+- [x] Auth middleware on infrastructure API endpoints
 
 ### Tier 2 — AWS Parity
 - [ ] Storage buckets (MinIO — S3-compatible)

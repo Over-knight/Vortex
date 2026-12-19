@@ -102,6 +102,8 @@ spec:
           value: "kubernetes.default.svc.cluster.local"
         - name: KUBERNETES_SERVICE_PORT
           value: "443"
+        - name: AUTH_SERVICE_URL
+          value: "http://auth-service:8081"
         resources:
           requests:
             memory: "256Mi"

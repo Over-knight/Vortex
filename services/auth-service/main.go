@@ -47,6 +47,7 @@ func main() {
 		protected.GET("/v1/orgs/:org_id/projects", projects.List)
 		protected.GET("/v1/orgs/:org_id/projects/:project_id", projects.Get)
 		protected.DELETE("/v1/orgs/:org_id/projects/:project_id", projects.Delete)
+		protected.GET("/v1/projects/:project_id", projects.GetByID)
 
 		// API keys
 		protected.POST("/v1/users/api-keys", apikeys.Create)

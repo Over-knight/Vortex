@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "vortex-infrastructure-api",
     "name": "Vortex Infrastructure API",
-    "description": "Multi-tenant Infrastructure Provisioning API for Kubernetes.\n\n## Overview\nProvisions and manages PostgreSQL databases and Redis caches dynamically in Kubernetes clusters with complete namespace isolation per project.\n\n## Authentication\nCurrently no authentication (development mode). Production deployment should add JWT/OAuth2.\n\n## Base URL\n`http://localhost:8080` (local Kind cluster)\n`http://infrastructure-api:8080` (inside Kubernetes cluster)",
+    "description": "Multi-tenant Infrastructure Provisioning API for Kubernetes.\n\n## Overview\nProvisions and manages PostgreSQL databases and Redis caches dynamically in Kubernetes clusters with complete namespace isolation per project.\n\n## Authentication\nEvery endpoint except /health needs a token. Log in with the auth service (POST http://localhost:8081/v1/auth/login) and set the `access_token` variable. Tokens last 15 minutes. Projects must exist and belong to your organization.\n\n## Base URL\n`http://localhost:8080` (local Kind cluster)\n`http://infrastructure-api:8080` (inside Kubernetes cluster)",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -225,11 +225,11 @@
               "raw": "{\n  \"name\": \"project_a_database\",\n  \"engine\": \"postgres\",\n  \"version\": \"16\",\n  \"config\": {\n    \"storage_gb\": 10,\n    \"replicas\": 1\n  }\n}"
             },
             "url": {
-              "raw": "{{base_url}}/v1/projects/project-a/resources/databases",
+              "raw": "{{base_url}}/v1/projects/{{project_a_id}}/resources/databases",
               "host": ["{{base_url}}"],
-              "path": ["v1", "projects", "project-a", "resources", "databases"]
+              "path": ["v1", "projects", "{{project_a_id}}", "resources", "databases"]
             },
-            "description": "Step 1: Provision database for Project A\n\nThis creates:\n- Namespace: `vortex-project-project-a`\n- Resources isolated from Project B\n\nSave the returned `id` for later use."
+            "description": "Step 1: Provision database for Project A\n\nThis creates:\n- Namespace: `vortex-project-<project_a_id>`\n- Resources isolated from Project B\n\nSave the returned `id` for later use."
           }
         },
         {
@@ -247,11 +247,11 @@
               "raw": "{\n  \"name\": \"project_b_database\",\n  \"engine\": \"postgres\",\n  \"version\": \"16\",\n  \"config\": {\n    \"storage_gb\": 5,\n    \"replicas\": 1\n  }\n}"
             },
             "url": {
-              "raw": "{{base_url}}/v1/projects/project-b/resources/databases",
+              "raw": "{{base_url}}/v1/projects/{{project_b_id}}/resources/databases",
               "host": ["{{base_url}}"],
-              "path": ["v1", "projects", "project-b", "resources", "databases"]
+              "path": ["v1", "projects", "{{project_b_id}}", "resources", "databases"]
             },
-            "description": "Step 2: Provision database for Project B\n\nThis creates:\n- Namespace: `vortex-project-project-b`\n- Completely isolated from Project A\n\nSave the returned `id` for later use."
+            "description": "Step 2: Provision database for Project B\n\nThis creates:\n- Namespace: `vortex-project-<project_b_id>`\n- Completely isolated from Project A\n\nSave the returned `id` for later use."
           }
         },
         {
@@ -260,9 +260,9 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/v1/projects/project-a/resources/databases/db-550e8400-e29b-41d4-a716-446655440000",
+              "raw": "{{base_url}}/v1/projects/{{project_a_id}}/resources/databases/db-550e8400-e29b-41d4-a716-446655440000",
               "host": ["{{base_url}}"],
-              "path": ["v1", "projects", "project-a", "resources", "databases", "db-550e8400-e29b-41d4-a716-446655440000"]
+              "path": ["v1", "projects", "{{project_a_id}}", "resources", "databases", "db-550e8400-e29b-41d4-a716-446655440000"]
             },
             "description": "Step 3: Check status of Project A's database\n\nRepeat every 5 seconds until status changes to \"running\"."
           }
@@ -273,9 +273,9 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/v1/projects/project-b/resources/databases/db-660f9511-f40c-52e5-b827-557766551111",
+              "raw": "{{base_url}}/v1/projects/{{project_b_id}}/resources/databases/db-660f9511-f40c-52e5-b827-557766551111",
               "host": ["{{base_url}}"],
-              "path": ["v1", "projects", "project-b", "resources", "databases", "db-660f9511-f40c-52e5-b827-557766551111"]
+              "path": ["v1", "projects", "{{project_b_id}}", "resources", "databases", "db-660f9511-f40c-52e5-b827-557766551111"]
             },
             "description": "Step 4: Check status of Project B's database\n\nRepeat every 5 seconds until status changes to \"running\"."
           }
@@ -286,9 +286,9 @@
             "method": "DELETE",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/v1/projects/project-a/resources/databases/db-550e8400-e29b-41d4-a716-446655440000",
+              "raw": "{{base_url}}/v1/projects/{{project_a_id}}/resources/databases/db-550e8400-e29b-41d4-a716-446655440000",
               "host": ["{{base_url}}"],
-              "path": ["v1", "projects", "project-a", "resources", "databases", "db-550e8400-e29b-41d4-a716-446655440000"]
+              "path": ["v1", "projects", "{{project_a_id}}", "resources", "databases", "db-550e8400-e29b-41d4-a716-446655440000"]
             },
             "description": "Step 5: Delete Project A's database\n\nVerifies that Project B's database is unaffected by deletion in Project A's namespace."
           }
@@ -299,9 +299,9 @@
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/v1/projects/project-b/resources/databases/db-660f9511-f40c-52e5-b827-557766551111",
+              "raw": "{{base_url}}/v1/projects/{{project_b_id}}/resources/databases/db-660f9511-f40c-52e5-b827-557766551111",
               "host": ["{{base_url}}"],
-              "path": ["v1", "projects", "project-b", "resources", "databases", "db-660f9511-f40c-52e5-b827-557766551111"]
+              "path": ["v1", "projects", "{{project_b_id}}", "resources", "databases", "db-660f9511-f40c-52e5-b827-557766551111"]
             },
             "description": "Step 6: Confirm Project B's database still exists and is running\n\nThis proves namespace isolation is working correctly."
           }
@@ -312,9 +312,9 @@
             "method": "DELETE",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/v1/projects/project-b/resources/databases/db-660f9511-f40c-52e5-b827-557766551111",
+              "raw": "{{base_url}}/v1/projects/{{project_b_id}}/resources/databases/db-660f9511-f40c-52e5-b827-557766551111",
               "host": ["{{base_url}}"],
-              "path": ["v1", "projects", "project-b", "resources", "databases", "db-660f9511-f40c-52e5-b827-557766551111"]
+              "path": ["v1", "projects", "{{project_b_id}}", "resources", "databases", "db-660f9511-f40c-52e5-b827-557766551111"]
             },
             "description": "Step 7: Clean up - Delete Project B's database"
           }
@@ -322,7 +322,35 @@
       ]
     }
   ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{access_token}}",
+        "type": "string"
+      }
+    ]
+  },
   "variable": [
+    {
+      "key": "access_token",
+      "value": "",
+      "type": "string",
+      "description": "Token from the auth service login. Expires after 15 minutes."
+    },
+    {
+      "key": "project_a_id",
+      "value": "",
+      "type": "string",
+      "description": "ID of a project in your organization, for the multi-tenancy workflow"
+    },
+    {
+      "key": "project_b_id",
+      "value": "",
+      "type": "string",
+      "description": "ID of a second project in your organization, for the multi-tenancy workflow"
+    },
     {
       "key": "base_url",
       "value": "http://localhost:8080",

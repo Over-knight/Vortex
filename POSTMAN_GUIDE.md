@@ -38,8 +38,14 @@ The collection comes pre-configured with these variables:
 | Variable | Default Value | Purpose |
 |----------|---------------|---------|
 | `base_url` | `http://localhost:8080` | API endpoint (change for cloud deployment) |
-| `project_id` | `acme-corp` | Current project ID (override per request) |
+| `access_token` | *(empty)* | Token from the auth service login, valid for 15 minutes |
+| `project_id` | `acme-corp` | Replace with the ID of a real project in your organization |
+| `project_a_id`, `project_b_id` | *(empty)* | Two real project IDs for the multi-tenancy workflow |
 | `database_id` | `db-550e8400-...` | Database ID returned from provisioning |
+
+### Getting a Token and Project ID
+
+Every endpoint except `/health` needs a token and a project that belongs to your organization. Register, then create a project as shown in the README's [Usage Example](README.md#usage-example). Set `access_token` to the `access_token` from the response and `project_id` to the new project's `id`.
 
 ### Switching Between Environments
 
@@ -188,8 +194,8 @@ This workflow proves that Project A and Project B are completely isolated:
 7. **DELETE** Database - Project B
 
 **Expected Outcome:**
-- Project A's namespace: `vortex-project-project-a`
-- Project B's namespace: `vortex-project-project-b`
+- Project A's namespace: `vortex-project-<project_a_id>`
+- Project B's namespace: `vortex-project-<project_b_id>`
 - Deleting Project A's database does NOT affect Project B
 - Both databases can run simultaneously without conflict
 
@@ -243,7 +249,7 @@ docker ps | grep kind
 **Cause:** PostgreSQL pod is still starting  
 **Solution:** Wait longer (PostgreSQL typically takes 30-60 seconds) or check pod logs
 ```bash
-kubectl logs -n vortex-project-acme-corp db-<id> --tail=20
+kubectl logs -n vortex-project-<project_id> db-<id> --tail=20
 ```
 
 ### Issue: 404 Not Found
@@ -280,7 +286,6 @@ Once this collection is working:
 1. **Deploy to Kind cluster** - Create Kubernetes Deployment manifest
 2. **Add Redis caching** - Implement cache provisioning handler
 3. **Add observability** - Prometheus metrics and logging
-4. **Implement authentication** - JWT/OAuth2 for production
 
 ---
 
